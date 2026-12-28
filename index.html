@@ -422,8 +422,9 @@ const r=await fetch("data.json?t="+Date.now(),{cache:"no-store"});if(r.ok)return
 /* Guardado: junta los cambios y hace como mucho un commit cada 20 segundos */
 let pend=null,waiters=[],timer=0,busy=false,lastAt=0,lastSha=null,lastText="";
 const schedule=()=>{if(!timer&&!busy&&pend!==null)timer=setTimeout(commit,Math.max(1500,lastAt+20000-Date.now()))};
+const weight=t=>{try{const d=JSON.parse(t);return Object.keys(d.logos||{}).length+(d.players||[]).filter(p=>p.photo).length+(d.club&&d.club.logo?1:0)}catch(e){return 0}};
 async function commit(){clearTimeout(timer);timer=0;if(busy||pend===null)return;busy=true;const text=pend,w=waiters;pend=null;waiters=[];
-try{if(text!==lastText){const body=await b64(new Blob([text]));let r=await put("data.json",body,"Actualizar datos",lastSha);
+try{if(weight(lastText)>=3&&weight(text)===0)throw{code:"freno de seguridad: eso borraría tus escudos y fotos, recarga la página"};if(text!==lastText){const body=await b64(new Blob([text]));let r=await put("data.json",body,"Actualizar datos",lastSha);
 if(r.status==409&&await getSha()===lastSha)r=await put("data.json",body,"Actualizar datos",lastSha);
 if(!r.ok){let m="";try{m=(await r.json()).message}catch(e){}throw{code:why(r.status)+(m?" ("+m+")":"")}}
 lastSha=(await r.json()).content.sha;lastText=text;lastAt=Date.now()}w.forEach(x=>x[0]())}catch(e){w.forEach(x=>x[1](e))}busy=false;schedule()}
@@ -441,7 +442,7 @@ if(path.startsWith("club/bk_"))keys("club/bk_").sort().slice(0,-1).forEach(LS.de
 LS.set(key(path),JSON.stringify(v));if(path.startsWith("likes/"))likesEmit();return Promise.resolve()},
 delete:async()=>LS.del(key(path)),
 onSnapshot:async(cb,err)=>{const emit=t=>cb({exists:!!t,data:()=>({json:t}),metadata:{}});
-try{await isAdmin();if(auth)lastSha=await getSha();const t=await readData();lastText=t||"";emit(t);
+try{await isAdmin();if(auth)lastSha=await getSha();const t=await readData();if(t===""||t===null&&lastSha)throw{code:"no se pudieron leer los datos"};lastText=t||"";emit(t);
 if(!auth)setInterval(async()=>{try{const n=await readData();if(n&&n!==lastText){lastText=n;emit(n)}}catch(e){}},120000)}catch(e){console.error(e);err&&err(e)}}});
 let uid=LS.get("pk_uid");if(!uid){uid="u"+Math.random().toString(36).slice(2);try{LS.set("pk_uid",uid)}catch(e){}}
 const assets={upload:async(f,o)=>{if(!auth)throw{code:"falta el token"};const type=(o&&o.type)||f.type,vid=type.startsWith("video/");let data,ext;
@@ -1169,5 +1170,5 @@ render();
 (async()=>{try{const u=await claude.use("user");can=u?!!(await u.canEdit()):false}catch(e){}
 try{assets=await claude.use("assets")}catch(e){}
 try{db=await claude.use("db")}catch(e){}
-if(db){ref=db.doc("club/state");ref.onSnapshot(s=>{LOADED=1;if(dirty||s.metadata?.hasPendingWrites)return;const r=s.exists&&s.data();const d=r&&(r.json?JSON.parse(r.json):r);if(d&&(d.teams||d.seasons)){setD(norm(d));if(D.mig&&can){delete D.mig;save()}if(can&&!AUTOBK){AUTOBK=1;autoBk()}}const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA/.test(a.tagName)))render()},()=>qs("st","No se pudo cargar: no se guardará nada"))}render()})();
+if(db){ref=db.doc("club/state");ref.onSnapshot(s=>{if(dirty||s.metadata?.hasPendingWrites)return;const r=s.exists&&s.data();const d=r&&(r.json?JSON.parse(r.json):r);if(!s.exists)LOADED=1;if(d&&(d.teams||d.seasons)){setD(norm(d));LOADED=1;if(D.mig&&can){delete D.mig;save()}if(can&&!AUTOBK){AUTOBK=1;autoBk()}}const a=document.activeElement;if(!(a&&/INPUT|TEXTAREA/.test(a.tagName)))render()},()=>qs("st","No se pudo cargar: no se guardará nada"))}render()})();
 </script></body></html>
